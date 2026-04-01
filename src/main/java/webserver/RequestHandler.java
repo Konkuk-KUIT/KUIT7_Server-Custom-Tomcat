@@ -9,6 +9,7 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 import db.MemoryUserRepository;
 import http.util.HttpRequestUtils;
+import http.util.IOUtils;
 import model.User;
 
 public class RequestHandler implements Runnable{
@@ -30,12 +31,13 @@ public class RequestHandler implements Runnable{
             String requestLine = br.readLine();
             if (requestLine == null) return;
 
-            // URL 추출
-            String url = requestLine.split(" ")[1];
+            String[] requestParts = requestLine.split(" ");
+            String method = requestParts[0];
+            String path = requestParts[1];
 
-            // URL을 경로와 쿼리스트링으로 분리
-            String[] urlParts = url.split("\\?");
-            String path = urlParts[0];
+            // 경로와 쿼리스트링 분리 (GET 요청에서만 필요)
+            String[] pathParts = path.split("\\?");
+            path = pathParts[0];
 
             // "/" 를 "/index.html" 로 변환
             if (path.equals("/")) {
@@ -44,8 +46,21 @@ public class RequestHandler implements Runnable{
 
             // /user/signup 요청 처리 (회원가입)
             if (path.equals("/user/signup")) {
-                // 쿼리스트링 파싱
-                Map<String, String> params = HttpRequestUtils.parseQueryParameter(urlParts[1]);
+                // 헤더 읽기 및 Content-Length 추출
+                int requestContentLength = 0;
+                while (true) {
+                    final String line = br.readLine();
+                    if (line.equals("")) {
+                        break;
+                    }
+                    if (line.startsWith("Content-Length")) {
+                        requestContentLength = Integer.parseInt(line.split(": ")[1]);
+                    }
+                }
+
+                // body 읽기 및 파싱
+                String body = IOUtils.readData(br, requestContentLength);
+                Map<String, String> params = HttpRequestUtils.parseQueryParameter(body);
 
                 // User 생성 및 저장
                 User user = new User(
@@ -60,9 +75,9 @@ public class RequestHandler implements Runnable{
                 response302Header(dos, "/index.html");
             } else {
                 // 파일 서빙
-                byte[] body = Files.readAllBytes(Paths.get("./webapp" + path));
-                response200Header(dos, body.length);
-                responseBody(dos, body);
+                byte[] fileBody = Files.readAllBytes(Paths.get("./webapp" + path));
+                response200Header(dos, fileBody.length);
+                responseBody(dos, fileBody);
             }
 
         } catch (IOException e) {
