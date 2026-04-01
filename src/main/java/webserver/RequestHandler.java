@@ -98,6 +98,27 @@ public class RequestHandler implements Runnable{
                 } else {
                     response302Header(dos, "/user/login_failed.html");
                 }
+            } else if (path.equals("/user/userList")) {
+                // 헤더 읽기 및 Cookie 추출
+                boolean isLogined = false;
+                while (true) {
+                    final String line = br.readLine();
+                    if (line.equals("")) {
+                        break;
+                    }
+                    if (line.startsWith("Cookie")) {
+                        isLogined = line.contains("logined=true");
+                    }
+                }
+
+                // 로그인 상태에 따라 분기
+                if (isLogined) {
+                    byte[] fileBody = Files.readAllBytes(Paths.get("./webapp/user/list.html"));
+                    response200Header(dos, fileBody.length);
+                    responseBody(dos, fileBody);
+                } else {
+                    response302Header(dos, "/user/login.html");
+                }
             } else {
                 // 파일 서빙
                 byte[] fileBody = Files.readAllBytes(Paths.get("./webapp" + path));
