@@ -4,8 +4,12 @@ import java.io.*;
 import java.net.Socket;
 import java.nio.file.Files;
 import java.nio.file.Paths;
+import java.util.Map;
 import java.util.logging.Level;
 import java.util.logging.Logger;
+import db.MemoryUserRepository;
+import http.util.HttpRequestUtils;
+import model.User;
 
 public class RequestHandler implements Runnable{
     Socket connection;
@@ -29,15 +33,37 @@ public class RequestHandler implements Runnable{
             // URL 추출
             String url = requestLine.split(" ")[1];
 
+            // URL을 경로와 쿼리스트링으로 분리
+            String[] urlParts = url.split("\\?");
+            String path = urlParts[0];
+
             // "/" 를 "/index.html" 로 변환
-            if (url.equals("/")) {
-                url = "/index.html";
+            if (path.equals("/")) {
+                path = "/index.html";
             }
 
-            // webapp 폴더에서 파일 읽기
-            byte[] body = Files.readAllBytes(Paths.get("./webapp" + url));
-            response200Header(dos, body.length);
-            responseBody(dos, body);
+            // /user/signup 요청 처리 (회원가입)
+            if (path.equals("/user/signup")) {
+                // 쿼리스트링 파싱
+                Map<String, String> params = HttpRequestUtils.parseQueryParameter(urlParts[1]);
+
+                // User 생성 및 저장
+                User user = new User(
+                    params.get("userId"),
+                    params.get("password"),
+                    params.get("name"),
+                    params.get("email")
+                );
+                MemoryUserRepository.getInstance().addUser(user);
+
+                // 302 redirect
+                response302Header(dos, "/index.html");
+            } else {
+                // 파일 서빙
+                byte[] body = Files.readAllBytes(Paths.get("./webapp" + path));
+                response200Header(dos, body.length);
+                responseBody(dos, body);
+            }
 
         } catch (IOException e) {
             log.log(Level.SEVERE,e.getMessage());
@@ -59,6 +85,16 @@ public class RequestHandler implements Runnable{
         try {
             dos.write(body, 0, body.length);
             dos.flush();
+        } catch (IOException e) {
+            log.log(Level.SEVERE, e.getMessage());
+        }
+    }
+
+    private void response302Header(DataOutputStream dos, String path) {
+        try {
+            dos.writeBytes("HTTP/1.1 302 Found \r\n");
+            dos.writeBytes("Location: " + path + "\r\n");
+            dos.writeBytes("\r\n");
         } catch (IOException e) {
             log.log(Level.SEVERE, e.getMessage());
         }
