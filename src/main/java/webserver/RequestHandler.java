@@ -1,7 +1,21 @@
 package webserver;
 
+import controller.Controller;
+import controller.RequestMapping;
+import db.MemoryUserRepository;
+import enums.HttpHeader;
+import enums.HttpMethod;
+import enums.HttpStatus;
+import enums.UserQueryKey;
+import http.request.HttpRequest;
+import http.response.HttpResponse;
+import http.util.HttpRequestUtils;
+import model.User;
+
 import java.io.*;
 import java.net.Socket;
+import java.nio.file.Files;
+import java.util.Map;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -18,35 +32,25 @@ public class RequestHandler implements Runnable{
         log.log(Level.INFO, "New Client Connect! Connected IP : " + connection.getInetAddress() + ", Port : " + connection.getPort());
         try (InputStream in = connection.getInputStream(); OutputStream out = connection.getOutputStream()){
             BufferedReader br = new BufferedReader(new InputStreamReader(in));
-            DataOutputStream dos = new DataOutputStream(out);
 
-            byte[] body = "Hello World".getBytes();
-            response200Header(dos, body.length);
-            responseBody(dos, body);
+            HttpRequest request = HttpRequest.from(br);
+            HttpResponse response = new HttpResponse(out);
 
-        } catch (IOException e) {
-            log.log(Level.SEVERE,e.getMessage());
-        }
-    }
+            String url = request.getUrl();
+            log.log(Level.INFO, "Request Line : " + request.getMethod() + " " + url);
 
-    private void response200Header(DataOutputStream dos, int lengthOfBodyContent) {
-        try {
-            dos.writeBytes("HTTP/1.1 200 OK \r\n");
-            dos.writeBytes("Content-Type: text/html;charset=utf-8\r\n");
-            dos.writeBytes("Content-Length: " + lengthOfBodyContent + "\r\n");
-            dos.writeBytes("\r\n");
-        } catch (IOException e) {
-            log.log(Level.SEVERE, e.getMessage());
-        }
-    }
+            Controller controller = RequestMapping.getController(url);
 
-    private void responseBody(DataOutputStream dos, byte[] body) {
-        try {
-            dos.write(body, 0, body.length);
-            dos.flush();
+            if (controller != null) {
+                controller.execute(request, response);
+            } else {
+                response.forward(url);
+            }
+
+        } catch (IllegalArgumentException e) {
+            log.log(Level.WARNING, "잘못된 HTTP 요청: " + e.getMessage());
         } catch (IOException e) {
             log.log(Level.SEVERE, e.getMessage());
         }
     }
-
 }
