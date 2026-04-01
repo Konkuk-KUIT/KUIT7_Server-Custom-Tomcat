@@ -2,6 +2,8 @@ package webserver;
 
 import java.io.*;
 import java.net.Socket;
+import java.nio.file.Files;
+import java.nio.file.Paths;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -20,7 +22,20 @@ public class RequestHandler implements Runnable{
             BufferedReader br = new BufferedReader(new InputStreamReader(in));
             DataOutputStream dos = new DataOutputStream(out);
 
-            byte[] body = "Hello World".getBytes();
+            // HTTP 요청 라인 파싱
+            String requestLine = br.readLine();
+            if (requestLine == null) return;
+
+            // URL 추출
+            String url = requestLine.split(" ")[1];
+
+            // "/" 를 "/index.html" 로 변환
+            if (url.equals("/")) {
+                url = "/index.html";
+            }
+
+            // webapp 폴더에서 파일 읽기
+            byte[] body = Files.readAllBytes(Paths.get("./webapp" + url));
             response200Header(dos, body.length);
             responseBody(dos, body);
 
