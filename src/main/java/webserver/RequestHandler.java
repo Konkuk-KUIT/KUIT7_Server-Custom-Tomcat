@@ -122,7 +122,11 @@ public class RequestHandler implements Runnable{
             } else {
                 // 파일 서빙
                 byte[] fileBody = Files.readAllBytes(Paths.get("./webapp" + path));
-                response200Header(dos, fileBody.length);
+                String contentType = "text/html;charset=utf-8";
+                if (path.endsWith(".css")) {
+                    contentType = "text/css";
+                }
+                response200Header(dos, fileBody.length, contentType);
                 responseBody(dos, fileBody);
             }
 
@@ -135,6 +139,17 @@ public class RequestHandler implements Runnable{
         try {
             dos.writeBytes("HTTP/1.1 200 OK \r\n");
             dos.writeBytes("Content-Type: text/html;charset=utf-8\r\n");
+            dos.writeBytes("Content-Length: " + lengthOfBodyContent + "\r\n");
+            dos.writeBytes("\r\n");
+        } catch (IOException e) {
+            log.log(Level.SEVERE, e.getMessage());
+        }
+    }
+
+    private void response200Header(DataOutputStream dos, int lengthOfBodyContent, String contentType) {
+        try {
+            dos.writeBytes("HTTP/1.1 200 OK \r\n");
+            dos.writeBytes("Content-Type: " + contentType + "\r\n");
             dos.writeBytes("Content-Length: " + lengthOfBodyContent + "\r\n");
             dos.writeBytes("\r\n");
         } catch (IOException e) {
