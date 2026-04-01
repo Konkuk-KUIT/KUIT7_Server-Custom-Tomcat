@@ -32,7 +32,6 @@ public class RequestHandler implements Runnable{
             if (requestLine == null) return;
 
             String[] requestParts = requestLine.split(" ");
-            String method = requestParts[0];
             String path = requestParts[1];
 
             // 경로와 쿼리스트링 분리 (GET 요청에서만 필요)
@@ -73,6 +72,32 @@ public class RequestHandler implements Runnable{
 
                 // 302 redirect
                 response302Header(dos, "/index.html");
+            } else if (path.equals("/user/login")) {
+                // 헤더 읽기 및 Content-Length 추출
+                int requestContentLength = 0;
+                while (true) {
+                    final String line = br.readLine();
+                    if (line.equals("")) {
+                        break;
+                    }
+                    if (line.startsWith("Content-Length")) {
+                        requestContentLength = Integer.parseInt(line.split(": ")[1]);
+                    }
+                }
+
+                // body 읽기 및 파싱
+                String body = IOUtils.readData(br, requestContentLength);
+                Map<String, String> params = HttpRequestUtils.parseQueryParameter(body);
+
+                // repository에서 유저 조회
+                User loginUser = MemoryUserRepository.getInstance().findUserById(params.get("userId"));
+
+                // 로그인 성공: 유저 존재 + 비밀번호 일치
+                if (loginUser != null && loginUser.getPassword().equals(params.get("password"))) {
+                    response302HeaderWithCookie(dos, "/index.html");
+                } else {
+                    response302Header(dos, "/user/login_failed.html");
+                }
             } else {
                 // 파일 서빙
                 byte[] fileBody = Files.readAllBytes(Paths.get("./webapp" + path));
@@ -109,6 +134,17 @@ public class RequestHandler implements Runnable{
         try {
             dos.writeBytes("HTTP/1.1 302 Found \r\n");
             dos.writeBytes("Location: " + path + "\r\n");
+            dos.writeBytes("\r\n");
+        } catch (IOException e) {
+            log.log(Level.SEVERE, e.getMessage());
+        }
+    }
+
+    private void response302HeaderWithCookie(DataOutputStream dos, String path) {
+        try {
+            dos.writeBytes("HTTP/1.1 302 Found \r\n");
+            dos.writeBytes("Location: " + path + "\r\n");
+            dos.writeBytes("Set-Cookie: logined=true\r\n");
             dos.writeBytes("\r\n");
         } catch (IOException e) {
             log.log(Level.SEVERE, e.getMessage());
