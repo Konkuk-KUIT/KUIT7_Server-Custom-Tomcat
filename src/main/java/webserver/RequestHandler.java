@@ -83,6 +83,22 @@ public class RequestHandler implements Runnable {
                 return;
             }
 
+            // POST 로그인
+            if (method.equals("POST") && url.equals("/user/login")) {
+                String body = IOUtils.readData(br, contentLength);
+                Map<String, String> params = HttpRequestUtils.parseQueryParameter(body);
+                User found = MemoryUserRepository.getInstance().findUserById(params.get("userId"));
+
+                if (found != null && found.getPassword().equals(params.get("password"))) {
+                    // 성공: Set-Cookie logined=true, index.html로 redirect
+                    response302LoginHeader(dos, "/index.html", true);
+                } else {
+                    // 실패: Set-Cookie logined=false, login_failed.html로 redirect
+                    response302LoginHeader(dos, "/user/login_failed.html", false);
+                }
+                return;
+            }
+
             if (url.equals("/") || url.equals("/index.html")) {
                 byte[] body = Files.readAllBytes(Paths.get(WEBAPP_PATH + "/index.html"));
                 response200Header(dos, body.length, "text/html");
@@ -127,4 +143,15 @@ public class RequestHandler implements Runnable {
             log.log(Level.SEVERE, e.getMessage());
         }
     }
+    private void response302LoginHeader(DataOutputStream dos, String location, boolean loginSuccess) {
+        try {
+            dos.writeBytes("HTTP/1.1 302 Found \r\n");
+            dos.writeBytes("Set-Cookie: logined=" + loginSuccess + "\r\n");
+            dos.writeBytes("Location: " + location + "\r\n");
+            dos.writeBytes("\r\n");
+        } catch (IOException e) {
+            log.log(Level.SEVERE, e.getMessage());
+        }
+    }
 }
+
