@@ -1,9 +1,14 @@
 package webserver;
 
+import db.MemoryUserRepository;
+import http.util.HttpRequestUtils;
+import model.User;
+
 import java.io.*;
 import java.net.Socket;
 import java.nio.file.Files;
 import java.nio.file.Paths;
+import java.util.Map;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -27,18 +32,35 @@ public class RequestHandler implements Runnable {
             BufferedReader br = new BufferedReader(new InputStreamReader(in));
             DataOutputStream dos = new DataOutputStream(out);
 
-            // 요청 라인 파싱: "GET /index.html HTTP/1.1"
             String requestLine = br.readLine();
             if (requestLine == null || requestLine.isEmpty()) return;
 
             String[] tokens = requestLine.split(" ");
-            String url = tokens[1]; // 예: /index.html, /user/form.html
+            String method = tokens[0];
+            String fullUrl = tokens[1]; // 쿼리스트링 포함된 URL
 
-            // 나머지 헤더 소비 (body 읽기 전 필수)
+            // path와 queryString 분리
+            String url = fullUrl.contains("?") ? fullUrl.split("\\?")[0] : fullUrl;
+            String queryString = fullUrl.contains("?") ? fullUrl.split("\\?")[1] : "";
+
             String line;
             while (!(line = br.readLine()).equals("")) { }
 
-            // URL에 따라 파일 응답
+            // GET /user/signup → 쿼리스트링으로 회원가입
+            if (method.equals("GET") && url.equals("/user/signup")) {
+                Map<String, String> params = HttpRequestUtils.parseQueryParameter(queryString);
+                User user = new User(
+                        params.get("userId"),
+                        params.get("password"),
+                        params.get("name"),
+                        params.get("email")
+                );
+                MemoryUserRepository.getInstance().addUser(user);
+                log.log(Level.INFO, "회원가입 완료: " + user.getUserId());
+                response302Header(dos, "/index.html");
+                return;
+            }
+
             if (url.equals("/") || url.equals("/index.html")) {
                 byte[] body = Files.readAllBytes(Paths.get(WEBAPP_PATH + "/index.html"));
                 response200Header(dos, body.length, "text/html");
@@ -59,6 +81,16 @@ public class RequestHandler implements Runnable {
             dos.writeBytes("HTTP/1.1 200 OK \r\n");
             dos.writeBytes("Content-Type: " + contentType + ";charset=utf-8\r\n");
             dos.writeBytes("Content-Length: " + lengthOfBodyContent + "\r\n");
+            dos.writeBytes("\r\n");
+        } catch (IOException e) {
+            log.log(Level.SEVERE, e.getMessage());
+        }
+    }
+
+    private void response302Header(DataOutputStream dos, String location) {
+        try {
+            dos.writeBytes("HTTP/1.1 302 Found \r\n");
+            dos.writeBytes("Location: " + location + "\r\n");
             dos.writeBytes("\r\n");
         } catch (IOException e) {
             log.log(Level.SEVERE, e.getMessage());
