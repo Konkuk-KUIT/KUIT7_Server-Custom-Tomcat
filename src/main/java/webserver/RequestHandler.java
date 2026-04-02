@@ -122,6 +122,10 @@ public class RequestHandler implements Runnable {
                 byte[] body = Files.readAllBytes(Paths.get(WEBAPP_PATH + url));
                 response200Header(dos, body.length, "text/html");
                 responseBody(dos, body);
+            } else if (url.endsWith(".css")) {
+                byte[] body = Files.readAllBytes(Paths.get(WEBAPP_PATH + url));
+                response200Header(dos, body.length, "text/css");
+                responseBody(dos, body);
             }
 
         } catch (IOException e) {
