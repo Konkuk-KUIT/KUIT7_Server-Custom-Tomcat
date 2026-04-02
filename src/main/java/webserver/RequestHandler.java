@@ -2,6 +2,7 @@ package webserver;
 
 import db.MemoryUserRepository;
 import http.util.HttpRequestUtils;
+import http.util.IOUtils;
 import model.User;
 
 import java.io.*;
@@ -37,18 +38,39 @@ public class RequestHandler implements Runnable {
 
             String[] tokens = requestLine.split(" ");
             String method = tokens[0];
-            String fullUrl = tokens[1]; // 쿼리스트링 포함된 URL
+            String fullUrl = tokens[1];
 
-            // path와 queryString 분리
             String url = fullUrl.contains("?") ? fullUrl.split("\\?")[0] : fullUrl;
             String queryString = fullUrl.contains("?") ? fullUrl.split("\\?")[1] : "";
 
+            // 헤더 파싱 (Content-Length 추출 추가)
+            int contentLength = 0;
             String line;
-            while (!(line = br.readLine()).equals("")) { }
+            while (!(line = br.readLine()).equals("")) {
+                if (line.startsWith("Content-Length")) {
+                    contentLength = Integer.parseInt(line.split(": ")[1]);
+                }
+            }
 
-            // GET /user/signup → 쿼리스트링으로 회원가입
+            // GET 회원가입
             if (method.equals("GET") && url.equals("/user/signup")) {
                 Map<String, String> params = HttpRequestUtils.parseQueryParameter(queryString);
+                User user = new User(
+                        params.get("userId"),
+                        params.get("password"),
+                        params.get("name"),
+                        params.get("email")
+                );
+                MemoryUserRepository.getInstance().addUser(user);
+                response302Header(dos, "/index.html");
+                return;
+            }
+
+            // POST 회원가입
+            if (method.equals("POST") && url.equals("/user/signup")) {
+                // body는 \r\n으로 끝나지 않아 readLine() 금지 → contentLength 기반으로 읽어야 함
+                String body = IOUtils.readData(br, contentLength);
+                Map<String, String> params = HttpRequestUtils.parseQueryParameter(body);
                 User user = new User(
                         params.get("userId"),
                         params.get("password"),
