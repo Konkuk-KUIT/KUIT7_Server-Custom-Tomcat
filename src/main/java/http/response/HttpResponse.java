@@ -20,7 +20,6 @@ public class HttpResponse {
         this.dos = new DataOutputStream(out);
     }
 
-    // 파일을 읽어 200 응답으로 반환
     public void forward(String path) {
         try {
             byte[] body = Files.readAllBytes(Paths.get(WEBAPP_PATH + path));
@@ -38,7 +37,6 @@ public class HttpResponse {
         }
     }
 
-    // 302 리다이렉트
     public void redirect(String location) {
         try {
             writeStatusLine(HttpStatus.FOUND);
@@ -50,7 +48,6 @@ public class HttpResponse {
         }
     }
 
-    // 302 리다이렉트 + 쿠키 설정
     public void redirectWithCookie(String location, String cookie) {
         try {
             writeStatusLine(HttpStatus.FOUND);

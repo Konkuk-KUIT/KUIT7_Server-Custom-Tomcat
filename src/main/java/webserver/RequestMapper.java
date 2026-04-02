@@ -9,7 +9,6 @@ import java.util.HashMap;
 import java.util.Map;
 
 public class RequestMapper {
-    // URL → Controller 매핑 (static으로 한 번만 초기화)
     private static final Map<String, Controller> controllers = new HashMap<>();
 
     static {
@@ -29,7 +28,6 @@ public class RequestMapper {
 
     public void proceed() throws IOException {
         String url = httpRequest.getUrl();
-        // 매핑된 컨트롤러가 없으면 ForwardController로 파일 그대로 반환
         Controller controller = controllers.getOrDefault(url, new ForwardController());
         controller.execute(httpRequest, httpResponse);
     }

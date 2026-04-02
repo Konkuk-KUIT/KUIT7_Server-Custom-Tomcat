@@ -13,7 +13,6 @@ import java.util.Map;
 public class SignUpController implements Controller {
     @Override
     public void execute(HttpRequest request, HttpResponse response) {
-        // GET이면 queryString, POST이면 body에서 파라미터 추출
         String queryString = request.getMethod() == HttpMethod.GET
                 ? request.getQueryString()
                 : request.getBody();

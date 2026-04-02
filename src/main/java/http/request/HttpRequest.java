@@ -17,7 +17,6 @@ public class HttpRequest {
         this.body = body;
     }
 
-    // 정적 팩토리 메서드: BufferedReader를 받아 파싱 후 반환
     public static HttpRequest from(BufferedReader br) throws IOException {
         HttpStartLine startLine = new HttpStartLine(br.readLine());
         HttpHeaders headers = new HttpHeaders(br);
