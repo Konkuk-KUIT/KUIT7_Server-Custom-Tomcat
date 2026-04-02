@@ -45,10 +45,14 @@ public class RequestHandler implements Runnable {
 
             // 헤더 파싱 (Content-Length 추출 추가)
             int contentLength = 0;
+            String cookieHeader = "";
             String line;
             while (!(line = br.readLine()).equals("")) {
                 if (line.startsWith("Content-Length")) {
                     contentLength = Integer.parseInt(line.split(": ")[1]);
+                }
+                if (line.startsWith("Cookie")) {
+                    cookieHeader = line.split(": ")[1];
                 }
             }
 
@@ -95,6 +99,17 @@ public class RequestHandler implements Runnable {
                 } else {
                     // 실패: Set-Cookie logined=false, login_failed.html로 redirect
                     response302LoginHeader(dos, "/user/login_failed.html", false);
+                }
+                return;
+            }
+
+            if (url.equals("/user/userList")) {
+                if (cookieHeader.contains("logined=true")) {
+                    byte[] body = Files.readAllBytes(Paths.get(WEBAPP_PATH + "/user/list.html"));
+                    response200Header(dos, body.length, "text/html");
+                    responseBody(dos, body);
+                } else {
+                    response302Header(dos, "/user/login.html");
                 }
                 return;
             }
