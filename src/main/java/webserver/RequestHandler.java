@@ -1,5 +1,6 @@
 package webserver;
 
+import controller.*;
 import db.MemoryUserRepository;
 import enums.HttpMethod;
 import enums.HttpStatus;
@@ -20,6 +21,7 @@ import java.util.logging.Logger;
 public class RequestHandler implements Runnable {
     Socket connection;
     private static final Logger log = Logger.getLogger(RequestHandler.class.getName());
+    private Controller controller;
 
     public RequestHandler(Socket connection) {
         this.connection = connection;
@@ -36,6 +38,29 @@ public class RequestHandler implements Runnable {
             HttpRequest request = HttpRequest.from(br);
             String requestPath = request.getPath();
             HttpMethod requestMethod = HttpMethod.parse(request.getMethod());
+
+            if (requestMethod == HttpMethod.GET) {
+                controller = new ForwardController();
+            }
+
+            if (requestPath.equals("/")) {
+                controller = new HomeController();
+            }
+
+            if (requestPath.equals("/user/signup")) {
+                controller = new SignUpController();
+            }
+
+            if (requestPath.equals("/user/login")) {
+                controller = new LoginController();
+            }
+
+            if (requestPath.equals("/user/userList")) {
+                controller = new UserListController();
+            }
+            controller.execute(request, response);
+
+            /*
 
             // 요구사항 2: GET 방식으로 회원가입하기
             if (requestPath.contains("signup") && requestMethod == HttpMethod.GET) {
@@ -67,7 +92,6 @@ public class RequestHandler implements Runnable {
             // 요구사항 6: 사용자 목록 출력
             if (requestPath.contains("userList")) {
                 String cookie = request.getHeader("Cookie");
-                System.out.println(cookie);
                 if(cookie == null || !cookie.contains("logined=true")) {
                     response.sendRedirect("/user/login.html");
                     return;
@@ -80,6 +104,8 @@ public class RequestHandler implements Runnable {
                 if (requestPath.equals("/")) requestPath = "/index.html";
                 response.forward(requestPath);
             }
+
+             */
 
         } catch (IOException e) {
             log.log(Level.SEVERE, e.getMessage());
