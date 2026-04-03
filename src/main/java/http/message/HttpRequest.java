@@ -4,16 +4,17 @@ import java.io.BufferedReader;
 import java.io.IOException;
 import java.util.HashMap;
 import java.util.Map;
+import http.constant.HttpMethod;
 import http.util.IOUtils;
 
 public class HttpRequest {
-  private String method;
+  private HttpMethod method;
   private String path;
   private String version;
   private Map<String, String> httpHeaders;
   private String body;
 
-  private HttpRequest(String method, String path, String version, Map<String, String> httpHeaders, String body) {
+  private HttpRequest(HttpMethod method, String path, String version, Map<String, String> httpHeaders, String body) {
     this.method = method;
     this.path = path;
     this.version = version;
@@ -25,9 +26,13 @@ public class HttpRequest {
     // Start Line 파싱
     String requestLine = br.readLine();
     String[] requestParts = requestLine.split(" ");
-    String method = requestParts[0];
+    HttpMethod method = HttpMethod.valueOf(requestParts[0]);
     String path = requestParts[1];
     String version = requestParts[2];
+
+    // 경로와 쿼리스트링 분리
+    String[] pathParts = path.split("\\?");
+    path = pathParts[0];
 
     // Headers 파싱
     Map<String, String> httpHeaders = new HashMap<>();
@@ -58,11 +63,11 @@ public class HttpRequest {
     return new HttpRequest(method, path, version, httpHeaders, body);
   }
 
-  public String getMethod() {
+  public HttpMethod getMethod() {
     return method;
   }
 
-  public String getPath() {
+  public String getUrl() {
     return path;
   }
 

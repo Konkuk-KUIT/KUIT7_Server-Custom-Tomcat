@@ -15,4 +15,8 @@ public enum HttpMethod {
   public String getValue() {
     return value;
   }
+
+  public boolean isEqual(String method) {
+    return this.value.equals(method);
+  }
 }

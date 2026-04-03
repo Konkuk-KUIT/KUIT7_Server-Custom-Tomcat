@@ -21,8 +21,8 @@ public class HttpRequestTest {
     HttpRequest httpRequest = HttpRequest.from(bufferedReaderFromFile(testResourcePath));
 
     // StartLine 검증
-    assertEquals("POST", httpRequest.getMethod());
-    assertEquals("/user/create", httpRequest.getPath());
+    assertEquals("POST", httpRequest.getMethod().getValue());
+    assertEquals("/user/create", httpRequest.getUrl());
     assertEquals("HTTP/1.1", httpRequest.getVersion());
 
     // HttpHeaders 검증
