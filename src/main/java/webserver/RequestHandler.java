@@ -8,9 +8,12 @@ import java.util.Map;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import db.MemoryUserRepository;
+import http.constant.HttpHeader;
+import http.constant.HttpStatusCode;
 import http.util.HttpRequestUtils;
 import http.util.IOUtils;
 import model.User;
+import model.constant.UserQueryKey;
 
 public class RequestHandler implements Runnable{
     Socket connection;
@@ -52,7 +55,7 @@ public class RequestHandler implements Runnable{
                     if (line.equals("")) {
                         break;
                     }
-                    if (line.startsWith("Content-Length")) {
+                    if (line.startsWith(HttpHeader.CONTENT_LENGTH.getValue())) {
                         requestContentLength = Integer.parseInt(line.split(": ")[1]);
                     }
                 }
@@ -63,10 +66,10 @@ public class RequestHandler implements Runnable{
 
                 // User 생성 및 저장
                 User user = new User(
-                    params.get("userId"),
-                    params.get("password"),
-                    params.get("name"),
-                    params.get("email")
+                    params.get(UserQueryKey.USER_ID.getValue()),
+                    params.get(UserQueryKey.PASSWORD.getValue()),
+                    params.get(UserQueryKey.NAME.getValue()),
+                    params.get(UserQueryKey.EMAIL.getValue())
                 );
                 MemoryUserRepository.getInstance().addUser(user);
 
@@ -80,7 +83,7 @@ public class RequestHandler implements Runnable{
                     if (line.equals("")) {
                         break;
                     }
-                    if (line.startsWith("Content-Length")) {
+                    if (line.startsWith(HttpHeader.CONTENT_LENGTH.getValue())) {
                         requestContentLength = Integer.parseInt(line.split(": ")[1]);
                     }
                 }
@@ -90,10 +93,10 @@ public class RequestHandler implements Runnable{
                 Map<String, String> params = HttpRequestUtils.parseQueryParameter(body);
 
                 // repository에서 유저 조회
-                User loginUser = MemoryUserRepository.getInstance().findUserById(params.get("userId"));
+                User loginUser = MemoryUserRepository.getInstance().findUserById(params.get(UserQueryKey.USER_ID.getValue()));
 
                 // 로그인 성공: 유저 존재 + 비밀번호 일치
-                if (loginUser != null && loginUser.getPassword().equals(params.get("password"))) {
+                if (loginUser != null && loginUser.getPassword().equals(params.get(UserQueryKey.PASSWORD.getValue()))) {
                     response302HeaderWithCookie(dos, "/index.html");
                 } else {
                     response302Header(dos, "/user/login_failed.html");
@@ -106,7 +109,7 @@ public class RequestHandler implements Runnable{
                     if (line.equals("")) {
                         break;
                     }
-                    if (line.startsWith("Cookie")) {
+                    if (line.startsWith(HttpHeader.COOKIE.getValue())) {
                         isLogined = line.contains("logined=true");
                     }
                 }
@@ -137,9 +140,9 @@ public class RequestHandler implements Runnable{
 
     private void response200Header(DataOutputStream dos, int lengthOfBodyContent) {
         try {
-            dos.writeBytes("HTTP/1.1 200 OK \r\n");
-            dos.writeBytes("Content-Type: text/html;charset=utf-8\r\n");
-            dos.writeBytes("Content-Length: " + lengthOfBodyContent + "\r\n");
+            dos.writeBytes(HttpStatusCode.OK.getStatusLine() + "\r\n");
+            dos.writeBytes(HttpHeader.CONTENT_TYPE.getValue() + ": text/html;charset=utf-8\r\n");
+            dos.writeBytes(HttpHeader.CONTENT_LENGTH.getValue() + ": " + lengthOfBodyContent + "\r\n");
             dos.writeBytes("\r\n");
         } catch (IOException e) {
             log.log(Level.SEVERE, e.getMessage());
@@ -148,9 +151,9 @@ public class RequestHandler implements Runnable{
 
     private void response200Header(DataOutputStream dos, int lengthOfBodyContent, String contentType) {
         try {
-            dos.writeBytes("HTTP/1.1 200 OK \r\n");
-            dos.writeBytes("Content-Type: " + contentType + "\r\n");
-            dos.writeBytes("Content-Length: " + lengthOfBodyContent + "\r\n");
+            dos.writeBytes(HttpStatusCode.OK.getStatusLine() + "\r\n");
+            dos.writeBytes(HttpHeader.CONTENT_TYPE.getValue() + ": " + contentType + "\r\n");
+            dos.writeBytes(HttpHeader.CONTENT_LENGTH.getValue() + ": " + lengthOfBodyContent + "\r\n");
             dos.writeBytes("\r\n");
         } catch (IOException e) {
             log.log(Level.SEVERE, e.getMessage());
@@ -168,8 +171,8 @@ public class RequestHandler implements Runnable{
 
     private void response302Header(DataOutputStream dos, String path) {
         try {
-            dos.writeBytes("HTTP/1.1 302 Found \r\n");
-            dos.writeBytes("Location: " + path + "\r\n");
+            dos.writeBytes(HttpStatusCode.FOUND.getStatusLine() + "\r\n");
+            dos.writeBytes(HttpHeader.LOCATION.getValue() + ": " + path + "\r\n");
             dos.writeBytes("\r\n");
         } catch (IOException e) {
             log.log(Level.SEVERE, e.getMessage());
@@ -178,9 +181,9 @@ public class RequestHandler implements Runnable{
 
     private void response302HeaderWithCookie(DataOutputStream dos, String path) {
         try {
-            dos.writeBytes("HTTP/1.1 302 Found \r\n");
-            dos.writeBytes("Location: " + path + "\r\n");
-            dos.writeBytes("Set-Cookie: logined=true\r\n");
+            dos.writeBytes(HttpStatusCode.FOUND.getStatusLine() + "\r\n");
+            dos.writeBytes(HttpHeader.LOCATION.getValue() + ": " + path + "\r\n");
+            dos.writeBytes(HttpHeader.SET_COOKIE.getValue() + ": logined=true\r\n");
             dos.writeBytes("\r\n");
         } catch (IOException e) {
             log.log(Level.SEVERE, e.getMessage());
