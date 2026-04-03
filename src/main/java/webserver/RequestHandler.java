@@ -13,6 +13,8 @@ import java.util.Map;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
+import static java.lang.Boolean.parseBoolean;
+
 public class RequestHandler implements Runnable{
     Socket connection;
     private static final Logger log = Logger.getLogger(RequestHandler.class.getName());
@@ -41,7 +43,7 @@ public class RequestHandler implements Runnable{
 
             if (path.equals("/")) {
                 path = "/index.html";
-            } else if (path.startsWith("/user/signup")) {
+            } else if (path.equals("/user/signup")) {
                 int contentLength = 0;
                 while (!line.equals("")) {
                     line = br.readLine();
@@ -55,11 +57,54 @@ public class RequestHandler implements Runnable{
                     params = HttpRequestUtils.parseQueryParameter(queryString);
                     User user = new User(params.get("userId"), params.get("password"), params.get("name"), params.get("email"));
                     MemoryUserRepository.getInstance().addUser(user);
+
+                    response302Header(dos, "/index.html");
                 }
 
                 path = "/index.html";
 
                 log.log(Level.INFO, "회원가입완료", params.get("name"));
+            } else if (path.equals("/user/login")) {
+                int contentLength = 0;
+                while (!line.equals("")) {
+                    line = br.readLine();
+                    if (line.startsWith("Content-Length")) {
+                        contentLength = Integer.parseInt(line.split(": ")[1]);
+                    }
+                }
+                Map<String, String> params = null;
+                if (contentLength > 0) {
+                    String queryString = IOUtils.readData(br, contentLength);
+                    params = HttpRequestUtils.parseQueryParameter(queryString);
+                    String userId = params.get("userId");
+                    String password = params.get("password");
+                    User user = MemoryUserRepository.getInstance().findUserById(userId);
+
+                    if (user != null && user.getPassword().equals(password)) {
+                        // [성공] 아이디가 존재하고, 그 유저의 비밀번호가 입력한 비밀번호와 일치할 때
+                        log.log(Level.INFO, "로그인 성공: " + userId);
+                        response302HeaderWithCookie(dos, "/index.html", "logined=true; Path=/");
+                    } else {
+                        // [실패] 유저가 없거나(null), 비밀번호가 틀렸을 때
+                        log.log(Level.INFO, "로그인 실패: " + userId);
+                        response302Header(dos, "/user/login_failed.html");
+                    }
+                }
+            }else if (path.equals("/user/userList")) {
+                boolean isLogined = false;
+                while (!line.equals("")) {
+                    line = br.readLine();
+                    if (line.startsWith("Cookie")) {
+                        if (line.contains("logined=true")) {
+                            isLogined = true;
+                        }
+                    }
+                }
+                if (isLogined) {
+                    response302Header(dos, "/user/list.html");
+                } else  {
+                    response302Header(dos, "/index.html");
+                }
             }
 
 
@@ -86,6 +131,27 @@ public class RequestHandler implements Runnable{
             dos.writeBytes("HTTP/1.1 200 OK \r\n");
             dos.writeBytes("Content-Type: text/html;charset=utf-8\r\n");
             dos.writeBytes("Content-Length: " + lengthOfBodyContent + "\r\n");
+            dos.writeBytes("\r\n");
+        } catch (IOException e) {
+            log.log(Level.SEVERE, e.getMessage());
+        }
+    }
+
+    private void response302Header(DataOutputStream dos, String url) {
+        try {
+            dos.writeBytes("HTTP/1.1 302 Found \r\n");
+            dos.writeBytes("Location: " + url + " \r\n"); // 이동할 주소
+            dos.writeBytes("\r\n"); // 헤더의 끝을 알리는 빈 줄
+        } catch (IOException e) {
+            log.log(Level.SEVERE, e.getMessage());
+        }
+    }
+
+    private void response302HeaderWithCookie(DataOutputStream dos, String url, String cookie) {
+        try {
+            dos.writeBytes("HTTP/1.1 302 Found \r\n");
+            dos.writeBytes("Location: " + url + " \r\n");
+            dos.writeBytes("Set-Cookie: " + cookie + " \r\n"); // 예: logined=true; Path=/
             dos.writeBytes("\r\n");
         } catch (IOException e) {
             log.log(Level.SEVERE, e.getMessage());
