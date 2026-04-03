@@ -1,5 +1,8 @@
 package webserver;
 
+import ENUM.ContentType;
+import ENUM.HttpMethod;
+import ENUM.HttpStatus;
 import db.MemoryUserRepository;
 import http.util.HttpRequestUtils;
 import http.util.IOUtils;
@@ -36,16 +39,10 @@ public class RequestHandler implements Runnable{
 
             String[] tokens = line.split(" ");
             String path = tokens[1];
+            HttpMethod httpMethod = HttpMethod.from(tokens[0]);
             log.log(Level.INFO, Arrays.toString(tokens));
 
-            String contentType = "text/html";
-
-            if (path.endsWith(".css")) {
-                contentType = "text/css";
-            } else if (path.endsWith(".js")) {
-                contentType = "application/javascript";
-            }
-
+            String contentType = ContentType.fromPath(path);
 
 
             if (path.equals("/")) {
@@ -135,7 +132,7 @@ public class RequestHandler implements Runnable{
 
     private void response200Header(DataOutputStream dos, int lengthOfBodyContent, String contentType) {
         try {
-            dos.writeBytes("HTTP/1.1 200 OK \r\n");
+            dos.writeBytes("HTTP/1.1 " + HttpStatus.OK.getCode() + " " + HttpStatus.OK.getMessage() + " \r\n");
             dos.writeBytes("Content-Type: " + contentType + ";charset=utf-8\r\n");
             dos.writeBytes("Content-Length: " + lengthOfBodyContent + "\r\n");
             dos.writeBytes("\r\n");
@@ -146,7 +143,7 @@ public class RequestHandler implements Runnable{
 
     private void response302Header(DataOutputStream dos, String url) {
         try {
-            dos.writeBytes("HTTP/1.1 302 Found \r\n");
+            dos.writeBytes("HTTP/1.1 " + HttpStatus.FOUND.getCode() + " " + HttpStatus.FOUND.getMessage() + " \r\n");
             dos.writeBytes("Location: " + url + " \r\n"); // 이동할 주소
             dos.writeBytes("\r\n"); // 헤더의 끝을 알리는 빈 줄
         } catch (IOException e) {
@@ -156,7 +153,7 @@ public class RequestHandler implements Runnable{
 
     private void response302HeaderWithCookie(DataOutputStream dos, String url, String cookie) {
         try {
-            dos.writeBytes("HTTP/1.1 302 Found \r\n");
+            dos.writeBytes("HTTP/1.1 " + HttpStatus.FOUND.getCode() + " " + HttpStatus.FOUND.getMessage() + " \r\n");
             dos.writeBytes("Location: " + url + " \r\n");
             dos.writeBytes("Set-Cookie: " + cookie + " \r\n"); // 예: logined=true; Path=/
             dos.writeBytes("\r\n");
