@@ -2,6 +2,7 @@ package webserver;
 
 import db.MemoryUserRepository;
 import http.util.HttpRequestUtils;
+import http.util.IOUtils;
 import model.User;
 
 import java.io.*;
@@ -23,7 +24,7 @@ public class RequestHandler implements Runnable{
     @Override
     public void run() {
         log.log(Level.INFO, "New Client Connect! Connected IP : " + connection.getInetAddress() + ", Port : " + connection.getPort());
-        try (InputStream in = connection.getInputStream(); OutputStream out = connection.getOutputStream()){
+        try (InputStream in = connection.getInputStream(); OutputStream out = connection.getOutputStream()) {
             BufferedReader br = new BufferedReader(new InputStreamReader(in));
 
             DataOutputStream dos = new DataOutputStream(out);
@@ -37,20 +38,29 @@ public class RequestHandler implements Runnable{
             log.log(Level.INFO, Arrays.toString(tokens));
 
 
-            if (path.equals("/") ) {
+
+            if (path.equals("/")) {
                 path = "/index.html";
             } else if (path.startsWith("/user/signup")) {
-                String queryString = path.split("\\?")[1];
-                Map<String, String> params = HttpRequestUtils.parseQueryParameter(queryString);
-                User user = new User(params.get("userId"), params.get("password"),params.get("name"),params.get("email") );
-                MemoryUserRepository.getInstance().addUser(user);
+                int contentLength = 0;
+                while (!line.equals("")) {
+                    line = br.readLine();
+                    if (line.startsWith("Content-Length")) {
+                        contentLength = Integer.parseInt(line.split(": ")[1]);
+                    }
+                }
+                Map<String, String> params = null;
+                if (contentLength > 0) {
+                    String queryString = IOUtils.readData(br, contentLength);
+                    params = HttpRequestUtils.parseQueryParameter(queryString);
+                    User user = new User(params.get("userId"), params.get("password"), params.get("name"), params.get("email"));
+                    MemoryUserRepository.getInstance().addUser(user);
+                }
 
                 path = "/index.html";
 
                 log.log(Level.INFO, "회원가입완료", params.get("name"));
             }
-
-
 
 
             File file = new File("./webapp" + path);
