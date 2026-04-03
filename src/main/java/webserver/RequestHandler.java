@@ -6,6 +6,7 @@ import ENUM.HttpStatus;
 import db.MemoryUserRepository;
 import http.util.HttpRequest;
 import http.util.HttpRequestUtils;
+import http.util.HttpResponse;
 import http.util.IOUtils;
 import model.User;
 
@@ -37,6 +38,7 @@ public class RequestHandler implements Runnable{
 
             HttpRequest request = HttpRequest.from(br);
             if (request == null) return;
+            HttpResponse response = new HttpResponse(out);
 
             String path = request.getPath();
             log.log(Level.INFO, "Request Path : " + path);
@@ -52,71 +54,36 @@ public class RequestHandler implements Runnable{
                 );
                 MemoryUserRepository.getInstance().addUser(user);
                 log.log(Level.INFO, "회원가입 완료: " + user.getName());
-                response302Header(dos, "/index.html");
-                return;
+                response.sendRedirect("/index.html");
 
             } else if (path.equals("/user/login")) {
                 // 로그인 로직
                 User user = MemoryUserRepository.getInstance().findUserById(request.getParameter("userId"));
                 if (user != null && user.getPassword().equals(request.getParameter("password"))) {
                     log.log(Level.INFO, "로그인 성공: " + user.getUserId());
-                    response302HeaderWithCookie(dos, "/index.html", "logined=true; Path=/");
+                    response.addHeader("Set-Cookie", "logined=true; Path=/");
+                    response.sendRedirect("/index.html");
                 } else {
                     log.log(Level.INFO, "로그인 실패");
-                    response302Header(dos, "/user/login_failed.html");
+                    response.sendRedirect("/user/login_failed.html");
                 }
-                return;
 
             } else if (path.equals("/user/userList")) {
-                // 사용자 목록 조회 권한 체크
                 if (isLogined((String) request.getHeader("Cookie"))) {
-                    path = "/user/list.html"; // 로그인 되었으면 리스트 페이지로 경로 변경
+                    response.forward("/user/list.html");
                 } else {
-                    response302Header(dos, "/user/login.html");
-                    return;
+                    response.sendRedirect("/index.html");
                 }
+            }else {
+                response.forward(path);
             }
 
-            // 3. 정적 파일 응답 (index.html, css, js 등)
-            byte[] body = Files.readAllBytes(new File("./webapp" + getDefaultPath(path)).toPath());
-            response200Header(dos, body.length, ContentType.fromPath(path));
-            responseBody(dos, body);
+
+            response.process();
 
 
         } catch (IOException e) {
             log.log(Level.SEVERE,e.getMessage());
-        }
-    }
-
-    private void response200Header(DataOutputStream dos, int lengthOfBodyContent, String contentType) {
-        try {
-            dos.writeBytes("HTTP/1.1 " + HttpStatus.OK.getCode() + " " + HttpStatus.OK.getMessage() + " \r\n");
-            dos.writeBytes("Content-Type: " + contentType + ";charset=utf-8\r\n");
-            dos.writeBytes("Content-Length: " + lengthOfBodyContent + "\r\n");
-            dos.writeBytes("\r\n");
-        } catch (IOException e) {
-            log.log(Level.SEVERE, e.getMessage());
-        }
-    }
-
-    private void response302Header(DataOutputStream dos, String url) {
-        try {
-            dos.writeBytes("HTTP/1.1 " + HttpStatus.FOUND.getCode() + " " + HttpStatus.FOUND.getMessage() + " \r\n");
-            dos.writeBytes("Location: " + url + " \r\n"); // 이동할 주소
-            dos.writeBytes("\r\n"); // 헤더의 끝을 알리는 빈 줄
-        } catch (IOException e) {
-            log.log(Level.SEVERE, e.getMessage());
-        }
-    }
-
-    private void response302HeaderWithCookie(DataOutputStream dos, String url, String cookie) {
-        try {
-            dos.writeBytes("HTTP/1.1 " + HttpStatus.FOUND.getCode() + " " + HttpStatus.FOUND.getMessage() + " \r\n");
-            dos.writeBytes("Location: " + url + " \r\n");
-            dos.writeBytes("Set-Cookie: " + cookie + " \r\n");
-            dos.writeBytes("\r\n");
-        } catch (IOException e) {
-            log.log(Level.SEVERE, e.getMessage());
         }
     }
 
