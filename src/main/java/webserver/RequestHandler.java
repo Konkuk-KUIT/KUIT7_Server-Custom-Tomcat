@@ -35,9 +35,16 @@ public class RequestHandler implements Runnable{
             if (line == null) return;
 
             String[] tokens = line.split(" ");
-            String method = tokens[0];
             String path = tokens[1];
             log.log(Level.INFO, Arrays.toString(tokens));
+
+            String contentType = "text/html";
+
+            if (path.endsWith(".css")) {
+                contentType = "text/css";
+            } else if (path.endsWith(".js")) {
+                contentType = "application/javascript";
+            }
 
 
 
@@ -112,7 +119,7 @@ public class RequestHandler implements Runnable{
             if (file.exists()) {
 
                 byte[] body = Files.readAllBytes(file.toPath());
-                response200Header(dos, body.length);
+                response200Header(dos, body.length, contentType);
                 responseBody(dos, body);
 
             } else {
@@ -126,10 +133,10 @@ public class RequestHandler implements Runnable{
         }
     }
 
-    private void response200Header(DataOutputStream dos, int lengthOfBodyContent) {
+    private void response200Header(DataOutputStream dos, int lengthOfBodyContent, String contentType) {
         try {
             dos.writeBytes("HTTP/1.1 200 OK \r\n");
-            dos.writeBytes("Content-Type: text/html;charset=utf-8\r\n");
+            dos.writeBytes("Content-Type: " + contentType + ";charset=utf-8\r\n");
             dos.writeBytes("Content-Length: " + lengthOfBodyContent + "\r\n");
             dos.writeBytes("\r\n");
         } catch (IOException e) {
