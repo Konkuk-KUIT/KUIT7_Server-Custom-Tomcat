@@ -1,7 +1,11 @@
 package webserver;
 
 import db.MemoryUserRepository;
+import enums.HttpMethod;
+import enums.HttpStatus;
+import http.util.HttpRequest;
 import http.util.HttpRequestUtils;
+import http.util.HttpResponse;
 import http.util.IOUtils;
 import model.User;
 
@@ -28,144 +32,57 @@ public class RequestHandler implements Runnable {
             BufferedReader br = new BufferedReader(new InputStreamReader(in));
             DataOutputStream dos = new DataOutputStream(out);
 
-            String requestLine = br.readLine();
-            String[] tokens = requestLine.split(" ");
-
-            String requestMethod = tokens[0];
-            String requestPath = tokens[1];
+            HttpResponse response = new HttpResponse(dos);
+            HttpRequest request = HttpRequest.from(br);
+            String requestPath = request.getPath();
+            HttpMethod requestMethod = HttpMethod.parse(request.getMethod());
 
             // 요구사항 2: GET 방식으로 회원가입하기
-            if (requestPath.contains("signup") && requestMethod.equalsIgnoreCase("GET")) {
-                User user = parseUser(requestPath);
+            if (requestPath.contains("signup") && requestMethod == HttpMethod.GET) {
+                User user = new User(request.getBody("userId"), request.getBody("password"),
+                        request.getBody("name"), request.getBody("email"));
                 MemoryUserRepository.getInstance().addUser(user);
-                response302Header(dos, "/index.html", null);
+                response.sendRedirect("/index.html");
             }
 
             // 요구사항 3: POST 방식으로 회원가입하기
-            if (requestPath.contains("signup") && requestMethod.equalsIgnoreCase("POST")) {
-                int requestContentLength = 0;
-                while (true) {
-                    final String line = br.readLine();
-                    if (line.equals("")) {
-                        break;
-                    }
-                    // header info
-                    if (line.startsWith("Content-Length")) {
-                        requestContentLength = Integer.parseInt(line.split(": ")[1]);
-                    }
-                }
-
-                // Body 읽어오기
-                if (requestContentLength > 0) {
-                    String body = IOUtils.readData(br, requestContentLength);
-
-                    User test = parseUser(body);
-                    MemoryUserRepository.getInstance().addUser(test);
-                    response302Header(dos, "/index.html", null);
-                }
+            if (requestPath.contains("signup") && requestMethod == HttpMethod.POST) {
+                User user = new User(request.getBody("userId"), request.getBody("password"),
+                        request.getBody("name"), request.getBody("email"));
+                MemoryUserRepository.getInstance().addUser(user);
+                response.sendRedirect("/index.html");
             }
 
             // 요구사항 5: 로그인 하기
-            if (requestPath.contains("login")) {
-                int requestContentLength = 0;
-                while (true) {
-                    final String line = br.readLine();
-                    if (line.equals("")) {
-                        break;
-                    }
-                    // header info
-                    if (line.startsWith("Content-Length")) {
-                        requestContentLength = Integer.parseInt(line.split(": ")[1]);
-                    }
-                }
-
-                // Body 읽어오기
-                if (requestContentLength > 0) {
-                    String body = IOUtils.readData(br, requestContentLength);
-                    User requestUser = parseUser(body);
-                    User repositoryUser = MemoryUserRepository.getInstance().findUserById(requestUser.getUserId());
-
-                    if (repositoryUser != null && repositoryUser.getPassword().equals(requestUser.getPassword())) {
-                        response302Header(dos, "/index.html", "logined=true");  // 쿠키 설정과 함께 302Header
-                        return;
-                    }
-                    response302Header(dos, "/user/login_failed.html", null);
+            if (requestPath.contains("login") && requestMethod == HttpMethod.POST) {
+                User user = MemoryUserRepository.getInstance().findUserById(request.getBody("userId"));
+                if(user != null && user.getPassword().equals(request.getBody("password"))) {
+                    response.addHeader("Set-Cookie", "logined=true; Path=/");
+                    response.sendRedirect("/index.html");
+                } else {
+                    response.sendRedirect("/user/login_failed.html");
                 }
             }
 
             // 요구사항 6: 사용자 목록 출력
             if (requestPath.contains("userList")) {
-                Map<String, String> headers = new HashMap<>();
-                String line;
-                while (!(line = br.readLine()).equals("")) {
-                    String[] headerTokens = line.split(": ");
-                    headers.put(headerTokens[0], headerTokens[1]);
-                }
-                String cookie = headers.get("Cookie");
+                String cookie = request.getHeader("Cookie");
                 System.out.println(cookie);
-                if (cookie == null || !cookie.contains("logined=true")) {
-                    response302Header(dos, "/user/login.html", null);
+                if(cookie == null || !cookie.contains("logined=true")) {
+                    response.sendRedirect("/user/login.html");
+                    return;
                 }
-                response302Header(dos, "/user/list.html", null);
+                response.sendRedirect("/user/list.html");
             }
 
             // 요구사항 1, 7: HTML 및 CSS 출력
-            if (requestMethod.equals("GET")) {
+            if (requestMethod == HttpMethod.GET) {
                 if (requestPath.equals("/")) requestPath = "/index.html";
-
-                File file = new File("webapp" + requestPath);
-                byte[] body = Files.readAllBytes(file.toPath());
-                response200Header(dos, body.length, "text/html");
-                responseBody(dos, body);
+                response.forward(requestPath);
             }
 
         } catch (IOException e) {
             log.log(Level.SEVERE, e.getMessage());
         }
-    }
-
-    private void response200Header(DataOutputStream dos, int lengthOfBodyContent, String contentType) {
-        try {
-            dos.writeBytes("HTTP/1.1 200 OK \r\n");
-            dos.writeBytes("Content-Type: " + contentType + ";charset=utf-8\r\n");
-            dos.writeBytes("Content-Length: " + lengthOfBodyContent + "\r\n");
-            dos.writeBytes("\r\n");
-        } catch (IOException e) {
-            log.log(Level.SEVERE, e.getMessage());
-        }
-    }
-
-    private void responseBody(DataOutputStream dos, byte[] body) {
-        try {
-            dos.write(body, 0, body.length);
-            dos.flush();
-        } catch (IOException e) {
-            log.log(Level.SEVERE, e.getMessage());
-        }
-    }
-
-    // 요구사항 4: 302 status code 적용
-    private void response302Header(DataOutputStream dos, String path, String cookieValue) {
-        try {
-            dos.writeBytes("HTTP/1.1 302 Found \r\n");
-            dos.writeBytes("Location: " + path + "\r\n");
-            if (cookieValue != null) {
-                dos.writeBytes("Set-Cookie: " + cookieValue + "\r\n");
-            }
-            dos.writeBytes("\r\n");
-        } catch (IOException e) {
-            log.log(Level.SEVERE, e.getMessage());
-        }
-    }
-
-    // 주어진 요청으로부터 유저 객체 파싱 함수
-    private User parseUser(String path) {
-        Map<String, String> map = HttpRequestUtils.parseQueryParameter(path);
-        return new User(
-                map.get("userId"),
-                map.get("password"),
-                map.get("name"),
-                map.get("email")
-        );
     }
 }
