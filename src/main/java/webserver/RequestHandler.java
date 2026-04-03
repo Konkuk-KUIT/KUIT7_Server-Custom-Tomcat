@@ -4,6 +4,7 @@ import ENUM.ContentType;
 import ENUM.HttpMethod;
 import ENUM.HttpStatus;
 import db.MemoryUserRepository;
+import http.util.HttpRequest;
 import http.util.HttpRequestUtils;
 import http.util.IOUtils;
 import model.User;
@@ -31,98 +32,55 @@ public class RequestHandler implements Runnable{
         log.log(Level.INFO, "New Client Connect! Connected IP : " + connection.getInetAddress() + ", Port : " + connection.getPort());
         try (InputStream in = connection.getInputStream(); OutputStream out = connection.getOutputStream()) {
             BufferedReader br = new BufferedReader(new InputStreamReader(in));
-
             DataOutputStream dos = new DataOutputStream(out);
 
-            String line = br.readLine();
-            if (line == null) return;
 
-            String[] tokens = line.split(" ");
-            String path = tokens[1];
-            HttpMethod httpMethod = HttpMethod.from(tokens[0]);
-            log.log(Level.INFO, Arrays.toString(tokens));
+            HttpRequest request = HttpRequest.from(br);
+            if (request == null) return;
 
-            String contentType = ContentType.fromPath(path);
+            String path = request.getPath();
+            log.log(Level.INFO, "Request Path : " + path);
 
 
-            if (path.equals("/")) {
-                path = "/index.html";
-            } else if (path.equals("/user/signup")) {
-                int contentLength = 0;
-                while (!line.equals("")) {
-                    line = br.readLine();
-                    if (line.startsWith("Content-Length")) {
-                        contentLength = Integer.parseInt(line.split(": ")[1]);
-                    }
-                }
-                Map<String, String> params = null;
-                if (contentLength > 0) {
-                    String queryString = IOUtils.readData(br, contentLength);
-                    params = HttpRequestUtils.parseQueryParameter(queryString);
-                    User user = new User(params.get("userId"), params.get("password"), params.get("name"), params.get("email"));
-                    MemoryUserRepository.getInstance().addUser(user);
+            if (path.equals("/user/signup")) {
+                // 회원가입 로직
+                User user = new User(
+                        request.getParameter("userId"),
+                        request.getParameter("password"),
+                        request.getParameter("name"),
+                        request.getParameter("email")
+                );
+                MemoryUserRepository.getInstance().addUser(user);
+                log.log(Level.INFO, "회원가입 완료: " + user.getName());
+                response302Header(dos, "/index.html");
+                return;
 
-                    response302Header(dos, "/index.html");
-                }
-
-                path = "/index.html";
-
-                log.log(Level.INFO, "회원가입완료", params.get("name"));
             } else if (path.equals("/user/login")) {
-                int contentLength = 0;
-                while (!line.equals("")) {
-                    line = br.readLine();
-                    if (line.startsWith("Content-Length")) {
-                        contentLength = Integer.parseInt(line.split(": ")[1]);
-                    }
+                // 로그인 로직
+                User user = MemoryUserRepository.getInstance().findUserById(request.getParameter("userId"));
+                if (user != null && user.getPassword().equals(request.getParameter("password"))) {
+                    log.log(Level.INFO, "로그인 성공: " + user.getUserId());
+                    response302HeaderWithCookie(dos, "/index.html", "logined=true; Path=/");
+                } else {
+                    log.log(Level.INFO, "로그인 실패");
+                    response302Header(dos, "/user/login_failed.html");
                 }
-                Map<String, String> params = null;
-                if (contentLength > 0) {
-                    String queryString = IOUtils.readData(br, contentLength);
-                    params = HttpRequestUtils.parseQueryParameter(queryString);
-                    String userId = params.get("userId");
-                    String password = params.get("password");
-                    User user = MemoryUserRepository.getInstance().findUserById(userId);
+                return;
 
-                    if (user != null && user.getPassword().equals(password)) {
-                        // [성공] 아이디가 존재하고, 그 유저의 비밀번호가 입력한 비밀번호와 일치할 때
-                        log.log(Level.INFO, "로그인 성공: " + userId);
-                        response302HeaderWithCookie(dos, "/index.html", "logined=true; Path=/");
-                    } else {
-                        // [실패] 유저가 없거나(null), 비밀번호가 틀렸을 때
-                        log.log(Level.INFO, "로그인 실패: " + userId);
-                        response302Header(dos, "/user/login_failed.html");
-                    }
-                }
-            }else if (path.equals("/user/userList")) {
-                boolean isLogined = false;
-                while (!line.equals("")) {
-                    line = br.readLine();
-                    if (line.startsWith("Cookie")) {
-                        if (line.contains("logined=true")) {
-                            isLogined = true;
-                        }
-                    }
-                }
-                if (isLogined) {
-                    response302Header(dos, "/user/list.html");
-                } else  {
-                    response302Header(dos, "/index.html");
+            } else if (path.equals("/user/userList")) {
+                // 사용자 목록 조회 권한 체크
+                if (isLogined((String) request.getHeader("Cookie"))) {
+                    path = "/user/list.html"; // 로그인 되었으면 리스트 페이지로 경로 변경
+                } else {
+                    response302Header(dos, "/user/login.html");
+                    return;
                 }
             }
 
-
-            File file = new File("./webapp" + path);
-            if (file.exists()) {
-
-                byte[] body = Files.readAllBytes(file.toPath());
-                response200Header(dos, body.length, contentType);
-                responseBody(dos, body);
-
-            } else {
-                byte[] body = "404 Not Found".getBytes();
-                responseBody(dos, body);
-            }
+            // 3. 정적 파일 응답 (index.html, css, js 등)
+            byte[] body = Files.readAllBytes(new File("./webapp" + getDefaultPath(path)).toPath());
+            response200Header(dos, body.length, ContentType.fromPath(path));
+            responseBody(dos, body);
 
 
         } catch (IOException e) {
@@ -155,7 +113,7 @@ public class RequestHandler implements Runnable{
         try {
             dos.writeBytes("HTTP/1.1 " + HttpStatus.FOUND.getCode() + " " + HttpStatus.FOUND.getMessage() + " \r\n");
             dos.writeBytes("Location: " + url + " \r\n");
-            dos.writeBytes("Set-Cookie: " + cookie + " \r\n"); // 예: logined=true; Path=/
+            dos.writeBytes("Set-Cookie: " + cookie + " \r\n");
             dos.writeBytes("\r\n");
         } catch (IOException e) {
             log.log(Level.SEVERE, e.getMessage());
@@ -169,6 +127,15 @@ public class RequestHandler implements Runnable{
         } catch (IOException e) {
             log.log(Level.SEVERE, e.getMessage());
         }
+    }
+
+    private String getDefaultPath(String path) {
+        if (path.equals("/")) return "/index.html";
+        return path;
+    }
+
+    private boolean isLogined(String cookieHeader) {
+        return cookieHeader != null && cookieHeader.contains("logined=true");
     }
 
 }
